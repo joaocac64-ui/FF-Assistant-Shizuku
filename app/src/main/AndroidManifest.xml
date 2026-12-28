@@ -41,5 +41,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started floating device status panel" />
         </service>
+
+        <service
+            android:name=".FloatingAimDotService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-requested draggable visual reference dot" />
+        </service>
     </application>
 </manifest>
