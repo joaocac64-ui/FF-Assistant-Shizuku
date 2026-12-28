@@ -263,7 +263,12 @@ class MainActivity : Activity() {
         root.addView(label("Um ponto fixo na tela que serve apenas como referência visual. Ele não acompanha inimigos, não move a mira e não dispara pelo jogador.", 14f).apply {
             setTextColor(Color.parseColor("#D1D9E8"))
         }, params())
-        root.addView(label(if (enabled) "Status: ativada — arraste a bolinha para mudar a posição." else "Status: desativada").apply {
+        val locked = prefs.getBoolean("aim_dot_locked", false)
+        root.addView(label(
+            if (!enabled) "Status: desativada"
+            else if (locked) "Status: ativada — posição TRAVADA 🔒"
+            else "Status: ativada — posição LIVRE 🔓"
+        ).apply {
             setTextColor(if (enabled) Color.rgb(120, 230, 170) else Color.WHITE)
         }, params())
         root.addView(button(if (enabled) "Desativar bolinha" else "Ativar bolinha") {
@@ -329,7 +334,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "A posição será centralizada quando ativar.", Toast.LENGTH_SHORT).show()
             }
         }, params())
-        root.addView(label("Para mudar a posição durante o jogo, toque e arraste a bolinha. A área dela recebe o toque enquanto você a movimenta.", 12f).apply {
+        root.addView(label("Use o cadeado ao lado da bolinha: 🔓 toque para travar a posição; 🔒 toque novamente para liberar e arrastar. O cadeado fica visível junto do ponto.", 12f).apply {
             setTextColor(Color.parseColor("#FCDFA5"))
         }, params())
         root.addView(button("Voltar às configurações") { showSettings() }, params())
