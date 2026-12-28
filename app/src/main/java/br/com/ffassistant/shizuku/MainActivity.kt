@@ -17,6 +17,12 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.app.AlertDialog
+import android.os.Handler
+import android.os.Looper
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
@@ -47,6 +53,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
         showHome()
+        checkForUpdates()
     }
 
     override fun onResume() {
@@ -57,6 +64,44 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(permissionResultListener)
         super.onDestroy()
+    }
+
+
+    private fun checkForUpdates(showUpToDate: Boolean = false) {
+        Thread {
+            try {
+                val connection = (URL("https://raw.githubusercontent.com/joaocac64-ui/FF-Assistant-Shizuku/main/latest.json").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    requestMethod = "GET"
+                }
+                val data = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val latest = JSONObject(data)
+                val latestCode = latest.optInt("versionCode", 0)
+                val latestName = latest.optString("versionName", "mais recente")
+                val downloadUrl = latest.optString("downloadUrl", "https://github.com/joaocac64-ui/FF-Assistant-Shizuku/releases/latest")
+                val currentCode = packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
+                Handler(Looper.getMainLooper()).post {
+                    if (latestCode > currentCode) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Atualização disponível")
+                            .setMessage("Você está usando uma versão antiga do FF Assistant. A versão $latestName está disponível. Deseja abrir o download?")
+                            .setNegativeButton("Depois", null)
+                            .setPositiveButton("Atualizar agora") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                            }
+                            .show()
+                    } else if (showUpToDate) {
+                        Toast.makeText(this, "Seu FF Assistant já está atualizado.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (_: Exception) {
+                if (showUpToDate) Handler(Looper.getMainLooper()).post {
+                    Toast.makeText(this, "Não foi possível verificar atualizações. Confira sua internet.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     private fun baseLayout(): LinearLayout = LinearLayout(this).apply {
@@ -96,6 +141,7 @@ class MainActivity : Activity() {
         root.addView(button("Conectar / autorizar Shizuku") { connectToShizuku() }, params())
         root.addView(button("Abrir aplicativo Shizuku") { openShizukuManager() }, params())
         root.addView(button("Atualizar status") { refreshStatuses() }, params())
+        root.addView(button("Verificar atualizações") { checkForUpdates(showUpToDate = true) }, params())
         root.addView(label("O painel flutuante mostra informações do aparelho. Não altera a mira nem modifica o jogo.", 13f), params())
         setContentView(root)
         refreshStatuses()
