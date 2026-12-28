@@ -1,0 +1,2 @@
+# FF-Assistant-Shizuku
+Auxiliar
