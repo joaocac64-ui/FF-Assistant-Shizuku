@@ -3,12 +3,16 @@ package br.com.ffassistant.shizuku
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
@@ -20,6 +24,7 @@ class MainActivity : Activity() {
         private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     }
 
+    private lateinit var root: LinearLayout
     private lateinit var gameStatus: TextView
     private lateinit var shizukuStatus: TextView
 
@@ -37,76 +42,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 36, 28, 28)
-        }
-
-        val title = TextView(this).apply {
-            text = "FF Assistant"
-            textSize = 28f
-            gravity = Gravity.CENTER
-        }
-
-        gameStatus = TextView(this).apply {
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 12)
-        }
-
-        shizukuStatus = TextView(this).apply {
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 20)
-        }
-
-        val openGame = Button(this).apply {
-            text = "Abrir Free Fire"
-            setOnClickListener { openFreeFire() }
-        }
-
-        val connectShizuku = Button(this).apply {
-            text = "Conectar / autorizar Shizuku"
-            setOnClickListener { connectToShizuku() }
-        }
-
-        val openShizuku = Button(this).apply {
-            text = "Abrir aplicativo Shizuku"
-            setOnClickListener { openShizukuManager() }
-        }
-
-        val refresh = Button(this).apply {
-            text = "Atualizar status"
-            setOnClickListener { refreshStatuses() }
-        }
-
-        val note = TextView(this).apply {
-            text = "O Shizuku precisa estar instalado e iniciado. A autorização é confirmada por você no próprio Android."
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
-        }
-
-        root.addView(title, matchWrap())
-        root.addView(gameStatus, matchWrap())
-        root.addView(openGame, matchWrap())
-        root.addView(shizukuStatus, matchWrap())
-        root.addView(connectShizuku, matchWrap())
-        root.addView(openShizuku, matchWrap())
-        root.addView(refresh, matchWrap())
-        root.addView(note, matchWrap())
-
-        setContentView(root)
-        refreshStatuses()
+        showHome()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::gameStatus.isInitialized && ::shizukuStatus.isInitialized) {
-            refreshStatuses()
-        }
+        if (::gameStatus.isInitialized && ::shizukuStatus.isInitialized) refreshStatuses()
     }
 
     override fun onDestroy() {
@@ -114,106 +55,146 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun matchWrap(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-
-    private fun findFreeFireLaunchIntent(): Intent? {
-        return packageManager.getLaunchIntentForPackage(FREE_FIRE_PACKAGE)
-            ?: packageManager.getLaunchIntentForPackage(FREE_FIRE_MAX_PACKAGE)
+    private fun baseLayout(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(28, 30, 28, 24)
     }
+
+    private fun params(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = 10
+        }
+
+    private fun label(value: String, size: Float = 16f): TextView = TextView(this).apply {
+        text = value
+        textSize = size
+        gravity = Gravity.CENTER
+        setPadding(0, 8, 0, 8)
+    }
+
+    private fun button(value: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = value
+            setOnClickListener { action() }
+        }
+
+    private fun showHome() {
+        root = baseLayout()
+        root.addView(label("FF Assistant", 28f), params())
+        root.addView(label("Escolha uma opção para começar.", 16f), params())
+        root.addView(button("Configurações dos auxílios") { showSettings() }, params())
+        gameStatus = label("")
+        root.addView(gameStatus, params())
+        root.addView(button("Abrir Free Fire") { openFreeFire() }, params())
+        shizukuStatus = label("")
+        root.addView(shizukuStatus, params())
+        root.addView(button("Conectar / autorizar Shizuku") { connectToShizuku() }, params())
+        root.addView(button("Abrir aplicativo Shizuku") { openShizukuManager() }, params())
+        root.addView(button("Atualizar status") { refreshStatuses() }, params())
+        root.addView(label("O painel flutuante mostra informações do aparelho. Não altera a mira nem modifica o jogo.", 13f), params())
+        setContentView(root)
+        refreshStatuses()
+    }
+
+    private fun showSettings() {
+        root = baseLayout()
+        root.addView(label("Configurações dos auxílios", 24f), params())
+        root.addView(label("Painel flutuante", 18f), params())
+        root.addView(label("Mostra informações do aparelho por cima de outros aplicativos. Você pode fechar o painel quando quiser.", 14f), params())
+        root.addView(button("Ativar painel flutuante") { enableFloatingPanel() }, params())
+        root.addView(label("Taxa de atualização da tela", 18f), params())
+        root.addView(label(refreshRateDescription(), 14f), params())
+        root.addView(button("Verificar compatibilidade de 120 Hz") {
+            Toast.makeText(this, refreshRateDescription(), Toast.LENGTH_LONG).show()
+        }, params())
+        root.addView(label("Atenção: 120 Hz da tela não significa 120 FPS dentro do Free Fire. O jogo e o aparelho precisam oferecer suporte.", 13f), params())
+        root.addView(label("Desempenho", 18f), params())
+        root.addView(label("O painel informa temperatura da bateria e estado térmico do Android quando o aparelho disponibiliza esses dados. Não força desempenho nem altera arquivos do jogo.", 14f), params())
+        root.addView(button("Voltar") { showHome() }, params())
+        setContentView(root)
+    }
+
+    private fun refreshRateDescription(): String {
+        val display = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+        val hz = display?.refreshRate ?: 0f
+        val modes = if (android.os.Build.VERSION.SDK_INT >= 23) {
+            display?.supportedModes?.map { it.refreshRate.toInt() }?.distinct()?.sorted()
+        } else null
+        val supported = modes?.joinToString(", ") { "$it Hz" } ?: "não disponível"
+        return "Taxa atual aproximada: ${hz.toInt()} Hz. Modos informados pela tela: $supported."
+    }
+
+    private fun enableFloatingPanel() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivity(intent)
+            Toast.makeText(this, "Permita 'Sobrepor a outros apps' e depois volte aqui.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val service = Intent(this, FloatingPanelService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+            Toast.makeText(this, "Painel flutuante ativado.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível iniciar o painel. Confira a permissão.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun findFreeFireLaunchIntent(): Intent? =
+        packageManager.getLaunchIntentForPackage(FREE_FIRE_PACKAGE)
+            ?: packageManager.getLaunchIntentForPackage(FREE_FIRE_MAX_PACKAGE)
 
     private fun refreshStatuses() {
-        val gameIntent = findFreeFireLaunchIntent()
-        gameStatus.text = if (gameIntent != null) {
+        gameStatus.text = if (findFreeFireLaunchIntent() != null) {
             "Free Fire encontrado neste aparelho."
         } else {
-            "Não consegui localizar o Free Fire. Confira se o jogo terminou de instalar."
+            "Não consegui localizar o Free Fire. Confira se terminou de instalar."
         }
-
-        val managerInstalled =
-            packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) != null
-
-        val binderReady = try {
-            Shizuku.pingBinder()
-        } catch (_: Throwable) {
-            false
-        }
-
+        val managerInstalled = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) != null
+        val binderReady = try { Shizuku.pingBinder() } catch (_: Throwable) { false }
         shizukuStatus.text = when {
-            !managerInstalled ->
-                "Shizuku não encontrado. Instale o aplicativo oficial primeiro."
-            !binderReady ->
-                "Shizuku instalado, mas o serviço ainda não está iniciado."
-            permissionGrantedSafely() ->
-                "Shizuku conectado e autorizado."
-            else ->
-                "Shizuku está ativo. Falta autorizar o FF Assistant."
+            !managerInstalled -> "Shizuku não encontrado. Instale o aplicativo oficial."
+            !binderReady -> "Shizuku instalado, mas o serviço ainda não está iniciado."
+            permissionGrantedSafely() -> "Shizuku conectado e autorizado."
+            else -> "Shizuku está ativo. Falta autorizar o FF Assistant."
         }
     }
 
-    private fun permissionGrantedSafely(): Boolean {
-        return try {
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        } catch (_: Throwable) {
-            false
-        }
-    }
+    private fun permissionGrantedSafely(): Boolean =
+        try { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED } catch (_: Throwable) { false }
 
     private fun openFreeFire() {
         val intent = findFreeFireLaunchIntent()
-        if (intent != null) {
-            startActivity(intent)
-        } else {
-            gameStatus.text =
-                "Free Fire não apareceu na lista. Feche e abra o FF Assistant após concluir a instalação do jogo."
-        }
+        if (intent != null) startActivity(intent)
+        else gameStatus.text = "Free Fire não apareceu na lista. Confira a instalação e tente novamente."
     }
 
     private fun connectToShizuku() {
-        val managerIntent = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-        if (managerIntent == null) {
-            shizukuStatus.text =
-                "O aplicativo Shizuku não está instalado. Instale-o pela fonte oficial."
+        if (packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) == null) {
+            shizukuStatus.text = "O aplicativo Shizuku não está instalado."
             return
         }
-
-        val binderReady = try {
-            Shizuku.pingBinder()
-        } catch (_: Throwable) {
-            false
-        }
-
+        val binderReady = try { Shizuku.pingBinder() } catch (_: Throwable) { false }
         if (!binderReady) {
-            shizukuStatus.text =
-                "Abra o Shizuku, inicie o serviço e volte aqui. O FF Assistant não inicia esse serviço sozinho."
+            shizukuStatus.text = "Abra o Shizuku, inicie o serviço e volte aqui."
             return
         }
-
         if (permissionGrantedSafely()) {
             shizukuStatus.text = "Shizuku já está conectado e autorizado."
             return
         }
-
         try {
             Shizuku.requestPermission(REQUEST_SHIZUKU_PERMISSION)
-            shizukuStatus.text =
-                "Pedido enviado. Confirme a autorização na janela do Shizuku."
+            shizukuStatus.text = "Pedido enviado. Confirme a autorização na janela do Shizuku."
         } catch (_: Throwable) {
-            shizukuStatus.text =
-                "Não foi possível solicitar a autorização. Confira se o serviço Shizuku continua ativo."
+            shizukuStatus.text = "Não foi possível solicitar autorização. Confira se o Shizuku está ativo."
         }
     }
 
     private fun openShizukuManager() {
         val intent = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-        if (intent != null) {
-            startActivity(intent)
-        } else {
-            shizukuStatus.text =
-                "O aplicativo Shizuku não está instalado neste aparelho."
-        }
+        if (intent != null) startActivity(intent)
+        else shizukuStatus.text = "O aplicativo Shizuku não está instalado."
     }
 }
