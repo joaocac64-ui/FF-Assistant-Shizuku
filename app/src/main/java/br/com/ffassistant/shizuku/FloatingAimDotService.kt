@@ -6,6 +6,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.Build
@@ -14,6 +16,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.TextView
+import android.widget.Toast
 
 class FloatingAimDotService : Service() {
 
@@ -28,6 +32,8 @@ class FloatingAimDotService : Service() {
     private lateinit var windowManager: WindowManager
     private var dotView: AimDotView? = null
     private var dotParams: WindowManager.LayoutParams? = null
+    private var lockView: TextView? = null
+    private var lockParams: WindowManager.LayoutParams? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -96,8 +102,10 @@ class FloatingAimDotService : Service() {
 
                 override fun onTouch(v: View, event: MotionEvent): Boolean {
                     val params = dotParams ?: return false
+                    val prefs = getSharedPreferences("ff_assistant", MODE_PRIVATE)
                     when (event.action) {
                         MotionEvent.ACTION_DOWN -> {
+                            if (prefs.getBoolean("aim_dot_locked", false)) return true
                             downRawX = event.rawX
                             downRawY = event.rawY
                             startX = params.x
@@ -105,18 +113,22 @@ class FloatingAimDotService : Service() {
                             return true
                         }
                         MotionEvent.ACTION_MOVE -> {
+                            if (prefs.getBoolean("aim_dot_locked", false)) return true
                             params.x = startX + (event.rawX - downRawX).toInt()
                             params.y = startY + (event.rawY - downRawY).toInt()
                             try {
                                 windowManager.updateViewLayout(v, params)
+                                positionLockButton()
                             } catch (_: Exception) { }
                             return true
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            getSharedPreferences("ff_assistant", MODE_PRIVATE).edit()
-                                .putInt("aim_dot_x", params.x)
-                                .putInt("aim_dot_y", params.y)
-                                .apply()
+                            if (!prefs.getBoolean("aim_dot_locked", false)) {
+                                prefs.edit()
+                                    .putInt("aim_dot_x", params.x)
+                                    .putInt("aim_dot_y", params.y)
+                                    .apply()
+                            }
                             return true
                         }
                     }
@@ -147,13 +159,53 @@ class FloatingAimDotService : Service() {
             y = prefs.getInt("aim_dot_y", -1).takeIf { it >= 0 } ?: (screenHeight / 2)
         }
 
+        val lock = TextView(this).apply {
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = lockBackground(false)
+            contentDescription = "Travar posição da bolinha"
+            setOnClickListener {
+                val prefs = getSharedPreferences("ff_assistant", MODE_PRIVATE)
+                val locked = !prefs.getBoolean("aim_dot_locked", false)
+                prefs.edit().putBoolean("aim_dot_locked", locked).apply()
+                updateLockAppearance()
+                Toast.makeText(
+                    this@FloatingAimDotService,
+                    if (locked) "Bolinha travada. Toque no cadeado para liberar." else "Bolinha liberada. Agora você pode arrastar.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
         dotView = view
         dotParams = params
+        lockView = lock
+        val lockSize = dp(36)
+        val lockLayout = WindowManager.LayoutParams(
+            lockSize,
+            lockSize,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        lockParams = lockLayout
         try {
             windowManager.addView(view, params)
+            windowManager.addView(lock, lockLayout)
+            positionLockButton()
+            updateLockAppearance()
         } catch (_: Exception) {
+            try { windowManager.removeView(view) } catch (_: Exception) { }
+            try { windowManager.removeView(lock) } catch (_: Exception) { }
             dotView = null
             dotParams = null
+            lockView = null
+            lockParams = null
             stopSelf()
         }
     }
@@ -165,6 +217,47 @@ class FloatingAimDotService : Service() {
             prefs.getInt("aim_dot_color", android.graphics.Color.WHITE),
             prefs.getInt("aim_dot_opacity", 85).coerceIn(20, 100)
         )
+        updateLockAppearance()
+        positionLockButton()
+    }
+
+    private fun lockBackground(locked: Boolean): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (locked) Color.rgb(150, 45, 45) else Color.rgb(35, 105, 85))
+            setStroke(dp(1), Color.WHITE)
+        }
+
+    private fun updateLockAppearance() {
+        val locked = getSharedPreferences("ff_assistant", MODE_PRIVATE)
+            .getBoolean("aim_dot_locked", false)
+        lockView?.apply {
+            text = if (locked) "🔒" else "🔓"
+            contentDescription = if (locked) {
+                "Bolinha travada. Toque para liberar."
+            } else {
+                "Bolinha liberada. Toque para travar."
+            }
+            background = lockBackground(locked)
+        }
+    }
+
+    private fun positionLockButton() {
+        val dot = dotParams ?: return
+        val lock = lockParams ?: return
+        val view = lockView ?: return
+        val gap = dp(6)
+        val lockSize = dp(36)
+        val screenWidth = resources.displayMetrics.widthPixels
+        var x = dot.x + dot.width + gap
+        if (x + lockSize > screenWidth) {
+            x = (dot.x - lockSize - gap).coerceAtLeast(0)
+        }
+        lock.x = x
+        lock.y = (dot.y + (dot.height - lockSize) / 2).coerceAtLeast(0)
+        try {
+            windowManager.updateViewLayout(view, lock)
+        } catch (_: Exception) { }
     }
 
     private fun resetPosition() {
@@ -176,6 +269,7 @@ class FloatingAimDotService : Service() {
         params.y = screenHeight / 2
         try {
             dotView?.let { windowManager.updateViewLayout(it, params) }
+            positionLockButton()
             getSharedPreferences("ff_assistant", MODE_PRIVATE).edit()
                 .putInt("aim_dot_x", params.x)
                 .putInt("aim_dot_y", params.y)
@@ -189,8 +283,13 @@ class FloatingAimDotService : Service() {
         dotView?.let {
             try { windowManager.removeView(it) } catch (_: Exception) { }
         }
+        lockView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) { }
+        }
         dotView = null
         dotParams = null
+        lockView = null
+        lockParams = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
