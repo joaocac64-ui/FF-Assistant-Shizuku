@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
@@ -123,6 +124,7 @@ class MainActivity : Activity() {
         root.addView(label("O painel informa temperatura da bateria e estado térmico do Android quando o aparelho disponibiliza esses dados. Não força desempenho nem altera arquivos do jogo.", 14f), params())
         root.addView(button("Catálogo visual") { showCatalog() }, params())
         root.addView(button("Treino de mira e sensibilidade") { showAimTraining() }, params())
+        root.addView(button("Bolinha de auxílio visual") { showAimDotSettings() }, params())
         root.addView(button("Voltar") { showHome() }, params())
         setContentView(root)
     }
@@ -196,6 +198,131 @@ class MainActivity : Activity() {
         root.addView(button("Voltar ao catálogo") { showCatalog() }, params())
         root.addView(button("Voltar às configurações") { showSettings() }, params())
         setContentView(root)
+    }
+
+
+    private fun showAimDotSettings() {
+        val prefs = getSharedPreferences("ff_assistant", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("aim_dot_enabled", false)
+        root = baseLayout()
+        root.setBackgroundColor(Color.parseColor("#0B1020"))
+        root.addView(label("BOLINHA DE AUXÍLIO VISUAL", 22f).apply {
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        }, params())
+        root.addView(label("Um ponto fixo na tela que serve apenas como referência visual. Ele não acompanha inimigos, não move a mira e não dispara pelo jogador.", 14f).apply {
+            setTextColor(Color.parseColor("#D1D9E8"))
+        }, params())
+        root.addView(label(if (enabled) "Status: ativada — arraste a bolinha para mudar a posição." else "Status: desativada").apply {
+            setTextColor(if (enabled) Color.rgb(120, 230, 170) else Color.WHITE)
+        }, params())
+        root.addView(button(if (enabled) "Desativar bolinha" else "Ativar bolinha") {
+            toggleAimDot()
+        }, params())
+
+        val size = prefs.getInt("aim_dot_size", 16).coerceIn(8, 40)
+        val sizeLabel = label("Tamanho: $size dp").apply { setTextColor(Color.WHITE) }
+        root.addView(sizeLabel, params())
+        root.addView(SeekBar(this).apply {
+            max = 32
+            progress = size - 8
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progress + 8
+                    sizeLabel.text = "Tamanho: $value dp"
+                    prefs.edit().putInt("aim_dot_size", value).apply()
+                    updateAimDotAppearance()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }, params())
+
+        val opacity = prefs.getInt("aim_dot_opacity", 85).coerceIn(20, 100)
+        val opacityLabel = label("Transparência: $opacity%").apply { setTextColor(Color.WHITE) }
+        root.addView(opacityLabel, params())
+        root.addView(SeekBar(this).apply {
+            max = 80
+            progress = opacity - 20
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progress + 20
+                    opacityLabel.text = "Transparência: $value%"
+                    prefs.edit().putInt("aim_dot_opacity", value).apply()
+                    updateAimDotAppearance()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }, params())
+
+        root.addView(label("Cor da bolinha", 16f).apply { setTextColor(Color.WHITE) }, params())
+        val colorOptions = listOf(
+            "Branco" to Color.WHITE,
+            "Vermelho" to Color.RED,
+            "Ciano" to Color.CYAN,
+            "Amarelo" to Color.YELLOW
+        )
+        colorOptions.forEach { option ->
+            root.addView(button(option.first) {
+                prefs.edit().putInt("aim_dot_color", option.second).apply()
+                updateAimDotAppearance()
+                Toast.makeText(this, "Cor \${option.first} selecionada.", Toast.LENGTH_SHORT).show()
+            }, params())
+        }
+
+        root.addView(button("Centralizar bolinha") {
+            if (prefs.getBoolean("aim_dot_enabled", false)) {
+                startAimDotCommand(FloatingAimDotService.ACTION_RESET_POSITION)
+            } else {
+                prefs.edit().putInt("aim_dot_x", -1).putInt("aim_dot_y", -1).apply()
+                Toast.makeText(this, "A posição será centralizada quando ativar.", Toast.LENGTH_SHORT).show()
+            }
+        }, params())
+        root.addView(label("Para mudar a posição durante o jogo, toque e arraste a bolinha. A área dela recebe o toque enquanto você a movimenta.", 12f).apply {
+            setTextColor(Color.parseColor("#FCDFA5"))
+        }, params())
+        root.addView(button("Voltar às configurações") { showSettings() }, params())
+        setContentView(root)
+    }
+
+    private fun toggleAimDot() {
+        val prefs = getSharedPreferences("ff_assistant", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("aim_dot_enabled", false)
+        if (enabled) {
+            prefs.edit().putBoolean("aim_dot_enabled", false).apply()
+            stopService(Intent(this, FloatingAimDotService::class.java))
+            Toast.makeText(this, "Bolinha desativada.", Toast.LENGTH_SHORT).show()
+            showAimDotSettings()
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivity(intent)
+            Toast.makeText(this, "Permita 'Sobrepor a outros apps' e depois volte para ativar a bolinha.", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putBoolean("aim_dot_enabled", true).apply()
+        startAimDotCommand(null)
+        Toast.makeText(this, "Bolinha visual ativada.", Toast.LENGTH_SHORT).show()
+        showAimDotSettings()
+    }
+
+    private fun updateAimDotAppearance() {
+        val enabled = getSharedPreferences("ff_assistant", MODE_PRIVATE)
+            .getBoolean("aim_dot_enabled", false)
+        if (enabled) startAimDotCommand(FloatingAimDotService.ACTION_REFRESH)
+    }
+
+    private fun startAimDotCommand(action: String?) {
+        try {
+            val intent = Intent(this, FloatingAimDotService::class.java).apply {
+                if (action != null) this.action = action
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível atualizar a bolinha. Confira a permissão de sobreposição.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showAimTraining() {
