@@ -109,10 +109,32 @@ class MainActivity : Activity() {
             Toast.makeText(this, refreshRateDescription(), Toast.LENGTH_LONG).show()
         }, params())
         root.addView(label("Atenção: 120 Hz da tela não significa 120 FPS dentro do Free Fire. O jogo e o aparelho precisam oferecer suporte.", 13f), params())
+        root.addView(label("Menu de texturas do painel", 18f), params())
+        root.addView(label("Escolha uma aparência para o painel do FF Assistant.", 14f), params())
+        root.addView(button("Textura: Carbono") { applyPanelTheme("carbono", "Carbono") }, params())
+        root.addView(button("Textura: Neon") { applyPanelTheme("neon", "Neon") }, params())
+        root.addView(button("Textura: Gelo") { applyPanelTheme("gelo", "Gelo") }, params())
+        root.addView(button("Textura: Fogo") { applyPanelTheme("fogo", "Fogo") }, params())
+        root.addView(label("Toque em uma opção para aplicar e receber a confirmação.", 12f), params())
         root.addView(label("Desempenho", 18f), params())
         root.addView(label("O painel informa temperatura da bateria e estado térmico do Android quando o aparelho disponibiliza esses dados. Não força desempenho nem altera arquivos do jogo.", 14f), params())
         root.addView(button("Voltar") { showHome() }, params())
         setContentView(root)
+    }
+
+    private fun applyPanelTheme(theme: String, title: String) {
+        getSharedPreferences("ff_assistant", MODE_PRIVATE).edit().putString("panel_theme", theme).apply()
+        if (Settings.canDrawOverlays(this)) {
+            try {
+                stopService(Intent(this, FloatingPanelService::class.java))
+                val service = Intent(this, FloatingPanelService::class.java)
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Tema salvo. Reative o painel para aplicar.", Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+        Toast.makeText(this, "Textura $title aplicada ao painel!", Toast.LENGTH_SHORT).show()
     }
 
     private fun refreshRateDescription(): String {
