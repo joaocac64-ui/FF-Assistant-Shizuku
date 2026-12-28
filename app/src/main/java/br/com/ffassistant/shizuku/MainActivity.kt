@@ -118,7 +118,40 @@ class MainActivity : Activity() {
         root.addView(label("Toque em uma opção para aplicar e receber a confirmação.", 12f), params())
         root.addView(label("Desempenho", 18f), params())
         root.addView(label("O painel informa temperatura da bateria e estado térmico do Android quando o aparelho disponibiliza esses dados. Não força desempenho nem altera arquivos do jogo.", 14f), params())
+        root.addView(button("Treino de mira e sensibilidade") { showAimTraining() }, params())
         root.addView(button("Voltar") { showHome() }, params())
+        setContentView(root)
+    }
+
+    private fun showAimTraining() {
+        root = baseLayout()
+        root.addView(label("Treino para Free Fire", 24f), params())
+        root.addView(label("Este espaço ajuda você a praticar e organizar suas configurações. Os perfis são sugestões para anotar e ajustar manualmente no Free Fire; o aplicativo não controla a mira durante a partida.", 14f), params())
+        root.addView(label("Escolha um perfil inicial", 18f), params())
+        root.addView(button("Precisão — controle mais estável") {
+            showSensitivityProfile("Precisão", "Comece com sensibilidade moderada e faça pequenos ajustes no modo de treinamento.")
+        }, params())
+        root.addView(button("Equilibrado — uso geral") {
+            showSensitivityProfile("Equilibrado", "Use como ponto de partida e ajuste gradualmente conforme seu conforto.")
+        }, params())
+        root.addView(button("Rápido — movimentos ágeis") {
+            showSensitivityProfile("Rápido", "Teste movimentos curtos e reduza a sensibilidade se ultrapassar o alvo.")
+        }, params())
+        root.addView(label("Dica: pratique arrastar a mira até o alvo e parar no centro, sem movimentos bruscos. Faça os testes no campo de treinamento.", 14f), params())
+        root.addView(button("Voltar às configurações") { showSettings() }, params())
+        setContentView(root)
+    }
+
+    private fun showSensitivityProfile(name: String, description: String) {
+        getSharedPreferences("ff_assistant", MODE_PRIVATE).edit()
+            .putString("last_sensitivity_profile", name).apply()
+        Toast.makeText(this, "Perfil $name selecionado", Toast.LENGTH_SHORT).show()
+        root = baseLayout()
+        root.addView(label("Perfil $name", 24f), params())
+        root.addView(label(description, 16f), params())
+        root.addView(label("Este perfil não altera automaticamente a sensibilidade do jogo. Abra as configurações do Free Fire e ajuste manualmente.", 14f), params())
+        root.addView(button("Voltar aos perfis") { showAimTraining() }, params())
+        root.addView(button("Voltar às configurações") { showSettings() }, params())
         setContentView(root)
     }
 
