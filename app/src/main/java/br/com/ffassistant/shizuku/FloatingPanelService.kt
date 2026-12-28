@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.PixelFormat
 import android.os.BatteryManager
 import android.os.Build
@@ -65,28 +66,49 @@ class FloatingPanelService : Service() {
 
     private fun showPanel() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val theme = getSharedPreferences("ff_assistant", MODE_PRIVATE).getString("panel_theme", "carbono")
+        val shades = when (theme) {
+            "neon" -> intArrayOf(Color.rgb(35, 10, 70), Color.rgb(120, 20, 180))
+            "gelo" -> intArrayOf(Color.rgb(8, 55, 95), Color.rgb(40, 160, 210))
+            "fogo" -> intArrayOf(Color.rgb(95, 20, 5), Color.rgb(220, 85, 15))
+            else -> intArrayOf(Color.rgb(25, 30, 40), Color.rgb(65, 70, 80))
+        }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 12)
-            setBackgroundColor(Color.argb(235, 25, 30, 40))
+            setPadding(14, 10, 14, 10)
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, shades).apply {
+                cornerRadius = 18f
+                setStroke(1, Color.argb(180, 255, 255, 255))
+            }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         val heading = TextView(this).apply {
             text = "FF Assistant • Painel"
             textSize = 14f
             setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val close = Button(this).apply {
+            text = "✕"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(4, 0, 4, 0)
+            minWidth = 40
+            minHeight = 40
+            setOnClickListener { stopSelf() }
+        }
+        header.addView(heading)
+        header.addView(close)
         info = TextView(this).apply {
             textSize = 12f
             setTextColor(Color.WHITE)
             setPadding(0, 8, 0, 8)
         }
-        val close = Button(this).apply {
-            text = "Fechar painel"
-            setOnClickListener { stopSelf() }
-        }
-        container.addView(heading)
+        container.addView(header)
         container.addView(info)
-        container.addView(close)
         val type = if (Build.VERSION.SDK_INT >= 26) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
