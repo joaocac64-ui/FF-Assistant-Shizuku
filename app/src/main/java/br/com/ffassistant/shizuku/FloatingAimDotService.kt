@@ -143,13 +143,15 @@ class FloatingAimDotService : Service() {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         }
+        val initiallyLocked = prefs.getBoolean("aim_dot_locked", false)
         val params = WindowManager.LayoutParams(
             hitSize,
             hitSize,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                (if (initiallyLocked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -239,6 +241,15 @@ class FloatingAimDotService : Service() {
                 "Bolinha liberada. Toque para travar."
             }
             background = lockBackground(locked)
+        }
+        // Quando travada, a bolinha fica transparente aos toques:
+        // o jogador pode tocar e atirar normalmente através dela.
+        dotParams?.let { params ->
+            val touchFlag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            params.flags = if (locked) params.flags or touchFlag else params.flags and touchFlag.inv()
+            try {
+                dotView?.let { windowManager.updateViewLayout(it, params) }
+            } catch (_: Exception) { }
         }
     }
 
