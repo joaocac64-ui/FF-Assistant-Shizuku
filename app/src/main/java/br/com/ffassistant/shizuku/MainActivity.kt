@@ -80,25 +80,116 @@ class MainActivity : Activity() {
                 val latest = JSONObject(data)
                 val latestCode = latest.optInt("versionCode", 0)
                 val latestName = latest.optString("versionName", "mais recente")
-                val downloadUrl = latest.optString("downloadUrl", "https://github.com/joaocac64-ui/FF-Assistant-Shizuku/releases/latest")
+                val downloadUrl = latest.optString("downloadUrl", "")
                 val currentCode = packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
                 Handler(Looper.getMainLooper()).post {
-                    if (latestCode > currentCode) {
+                    if (latestCode > currentCode && downloadUrl.startsWith("https://")) {
                         AlertDialog.Builder(this)
                             .setTitle("Atualização disponível")
-                            .setMessage("Você está usando uma versão antiga do FF Assistant. A versão $latestName está disponível. Deseja abrir o download?")
+                            .setMessage("A versão $latestName está disponível. O FF Assistant vai baixar a atualização aqui mesmo e abrir a instalação do Android. Nenhum site será aberto.")
                             .setNegativeButton("Depois", null)
                             .setPositiveButton("Atualizar agora") { _, _ ->
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                                downloadAndInstallUpdate(downloadUrl, latestName)
                             }
                             .show()
-                    } else if (showUpToDate) {
+                    } else if (showUpToDate && latestCode <= currentCode) {
                         Toast.makeText(this, "Seu FF Assistant já está atualizado.", Toast.LENGTH_LONG).show()
+                    } else if (showUpToDate) {
+                        Toast.makeText(this, "Link de atualização inválido.", Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (_: Exception) {
                 if (showUpToDate) Handler(Looper.getMainLooper()).post {
                     Toast.makeText(this, "Não foi possível verificar atualizações. Confira sua internet.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadAndInstallUpdate(downloadUrl: String, versionName: String) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this)
+                .setTitle("Permitir atualização")
+                .setMessage("Autorize o FF Assistant a instalar a própria atualização. Depois volte ao aplicativo e toque em Atualizar agora novamente.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Abrir permissão") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }
+                .show()
+            return
+        }
+
+        val progress = android.app.ProgressDialog(this).apply {
+            setTitle("Atualizando FF Assistant")
+            setMessage("Baixando a versão $versionName…")
+            setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+            isIndeterminate = true
+            setCancelable(false)
+            show()
+        }
+
+        Thread {
+            try {
+                val connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                }
+                connection.connect()
+                if (connection.responseCode !in 200..299) {
+                    throw IllegalStateException("Falha no download: HTTP ${connection.responseCode}")
+                }
+                val total = connection.contentLengthLong
+                val installer = packageManager.packageInstaller
+                val params = android.content.pm.PackageInstaller.SessionParams(
+                    android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL
+                ).apply {
+                    setAppPackageName(packageName)
+                    if (total > 0) setSize(total)
+                }
+                val sessionId = installer.createSession(params)
+                installer.openSession(sessionId).use { session ->
+                    connection.inputStream.use { input ->
+                        session.openWrite("ff-assistant-update.apk", 0, total).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                copied += count
+                                if (total > 0) {
+                                    val percent = ((copied * 100) / total).toInt().coerceIn(0, 100)
+                                    Handler(Looper.getMainLooper()).post {
+                                        progress.isIndeterminate = false
+                                        progress.progress = percent
+                                    }
+                                }
+                            }
+                            session.fsync(output)
+                        }
+                    }
+                    val callback = Intent(this, UpdateInstallReceiver::class.java)
+                    val pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (android.os.Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0
+                    val pending = android.app.PendingIntent.getBroadcast(this, sessionId, callback, pendingFlags)
+                    session.commit(pending.intentSender)
+                }
+                connection.disconnect()
+                Handler(Looper.getMainLooper()).post {
+                    progress.dismiss()
+                    Toast.makeText(this, "Download concluído. O Android vai abrir a instalação.", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                Handler(Looper.getMainLooper()).post {
+                    progress.dismiss()
+                    AlertDialog.Builder(this)
+                        .setTitle("Não foi possível atualizar")
+                        .setMessage("O download ou a preparação da instalação falhou. Verifique a internet e tente novamente. Detalhe: ${error.message ?: "erro desconhecido"}")
+                        .setPositiveButton("OK", null)
+                        .show()
                 }
             }
         }.start()
