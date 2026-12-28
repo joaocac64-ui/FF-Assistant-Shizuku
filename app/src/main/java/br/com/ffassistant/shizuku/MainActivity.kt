@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         }, params())
 
         val opacity = prefs.getInt("aim_dot_opacity", 85).coerceIn(20, 100)
-        val opacityLabel = label("Transparência: $opacity%").apply { setTextColor(Color.WHITE) }
+        val opacityLabel = label("Visibilidade: $opacity%").apply { setTextColor(Color.WHITE) }
         root.addView(opacityLabel, params())
         root.addView(SeekBar(this).apply {
             max = 80
@@ -247,7 +247,7 @@ class MainActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val value = progress + 20
-                    opacityLabel.text = "Transparência: $value%"
+                    opacityLabel.text = "Visibilidade: $value%"
                     prefs.edit().putInt("aim_dot_opacity", value).apply()
                     updateAimDotAppearance()
                 }
@@ -283,7 +283,10 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#FCDFA5"))
         }, params())
         root.addView(button("Voltar às configurações") { showSettings() }, params())
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
     }
 
     private fun toggleAimDot() {
