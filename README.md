@@ -1,23 +1,21 @@
 # FF Assistant — Shizuku Edition
 
-Projeto Android inicial em Kotlin para um painel auxiliar informativo do Free Fire.
+Aplicativo Android auxiliar em Kotlin para abrir o Free Fire e verificar a conexão com Shizuku.
 
-## Estado atual
-Esta é a documentação inicial. Ainda não é um APK compilado nem foi testado em um aparelho.
+## Versão 1.1.0
+- Declara visibilidade dos pacotes do Free Fire e Free Fire MAX no Android 11+.
+- Usa a API oficial Shizuku 13.1.5.
+- Mostra se o aplicativo Shizuku foi encontrado e se o serviço está ativo.
+- Permite solicitar autorização do Shizuku de forma explícita.
+- Atalho para abrir Free Fire / Free Fire MAX quando instalado.
 
-## Recursos planejados
-- Verificar o estado da conexão com Shizuku.
-- Exibir um painel informativo.
-- Atalho para abrir o Free Fire, se instalado.
-- Mostrar informações básicas do dispositivo quando as APIs permitirem.
+## Requisitos
+- Android 6.0 ou superior.
+- Para recursos Shizuku: instalar o aplicativo oficial Shizuku e iniciar o serviço. Em aparelhos sem root, o Shizuku precisa ser iniciado pelo método oficial de depuração sem fio/ADB.
+- Após autorizar o FF Assistant no Shizuku, a permissão pode precisar ser renovada quando o serviço for reiniciado.
 
-## Segurança
-Sem root, mira automática, macros, manipulação de memória, bypass de anti-cheat ou recursos para obter vantagem injusta. Qualquer ajuste de tela deverá usar APIs Android suportadas, ser reversível e pedir confirmação.
+## Segurança e limites
+O aplicativo não inclui mira automática, macros, manipulação de memória, bypass de anti-cheat nem alterações ocultas no Free Fire. A versão atual usa Shizuku apenas para detectar o serviço e solicitar autorização; ainda não executa operações de ajuste de tela.
 
-## Próximas etapas
-Adicionar o projeto Android (Gradle/Kotlin), configurar compilação ARM64 e validar a instalação em um dispositivo.
-
-## Requisitos de desenvolvimento
-- Android Studio recente
-- JDK 17
-- Android SDK compatível com o projeto
+## Compilação
+O GitHub Actions gera um APK de depuração em cada push para a branch `main`. O APK é um artefato temporário de teste, não uma publicação oficial na Play Store.
