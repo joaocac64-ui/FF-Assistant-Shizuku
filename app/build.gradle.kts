@@ -11,8 +11,8 @@ android {
         applicationId = "br.com.ffassistant.shizuku"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.6.0"
     }
 
     compileOptions {
