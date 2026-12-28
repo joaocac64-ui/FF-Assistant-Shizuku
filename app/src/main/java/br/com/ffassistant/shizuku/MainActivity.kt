@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     private fun showSettings() {
         root = baseLayout()
         root.addView(label("Configurações dos auxílios", 24f), params())
+        root.addView(label("Deslize para cima para ver todas as opções.", 13f), params())
         root.addView(label("Painel flutuante", 18f), params())
         root.addView(label("Mostra informações do aparelho por cima de outros aplicativos. Você pode fechar o painel quando quiser.", 14f), params())
         root.addView(button("Ativar painel flutuante") { enableFloatingPanel() }, params())
@@ -126,7 +127,10 @@ class MainActivity : Activity() {
         root.addView(button("Treino de mira e sensibilidade") { showAimTraining() }, params())
         root.addView(button("Bolinha de auxílio visual") { showAimDotSettings() }, params())
         root.addView(button("Voltar") { showHome() }, params())
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
     }
 
     private fun catalogCard(title: String, tag: String, description: String, startColor: String, endColor: String, action: () -> Unit) {
